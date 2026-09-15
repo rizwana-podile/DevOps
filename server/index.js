@@ -1,0 +1,60 @@
+const express = require('express');
+const fs = require('fs');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const path = require('path');
+const config = require('./config/config');
+const { connectDB } = require('./config/db');
+const errorHandler = require('./middleware/errorHandler');
+
+const app = express();
+
+// Security and utility middleware
+app.use(helmet({
+  crossOriginResourcePolicy: false,
+  contentSecurityPolicy: false
+}));
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+}));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(morgan('dev'));
+
+// Master REST API Router
+app.use('/api', require('./routes/api'));
+
+// Serve client in production if built
+const clientDist = path.join(__dirname, '../client/dist');
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api')) return next();
+    res.sendFile(path.join(clientDist, 'index.html'));
+  });
+}
+
+// Error handling middleware
+app.use(errorHandler);
+
+// Start server
+const startServer = async () => {
+  await connectDB();
+  const server = app.listen(config.PORT, () => {
+    console.log('================================================================');
+    console.log(`[DevOpsHub Core] Server listening on http://localhost:${config.PORT}`);
+    console.log(`[DevOpsHub Core] Environment: ${config.NODE_ENV}`);
+    console.log('================================================================');
+  });
+
+  return server;
+};
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, startServer };

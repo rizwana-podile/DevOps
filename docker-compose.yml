@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: devopshub-mongodb
+    restart: always
+    environment:
+      MONGO_INITDB_DATABASE: devopshub
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - devopshub-net
+
+  backend:
+    build:
+      context: ./server
+      dockerfile: ../docker/Dockerfile.backend
+    container_name: devopshub-backend
+    restart: always
+    environment:
+      PORT: 5000
+      MONGODB_URI: mongodb://mongodb:27017/devopshub
+      JWT_SECRET: devopshub_super_secret_enterprise_jwt_key_2026
+      NODE_ENV: production
+    ports:
+      - "5000:5000"
+    depends_on:
+      - mongodb
+    networks:
+      - devopshub-net
+
+  frontend:
+    build:
+      context: ./client
+      dockerfile: ../docker/Dockerfile.frontend
+    container_name: devopshub-frontend
+    restart: always
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - devopshub-net
+
+volumes:
+  mongo_data:
+
+networks:
+  devopshub-net:
+    driver: bridge
