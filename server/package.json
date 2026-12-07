@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "seed": "node scripts/seed.js",
-    "test": "node tests/e2e_workflow.test.js"
+    "test": "node tests/e2e_workflow.test.js",
+    "test:unit": "node --test tests/unit/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
