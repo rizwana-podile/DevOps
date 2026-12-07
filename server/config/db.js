@@ -4,7 +4,11 @@ const path = require('path');
 const config = require('./config');
 
 let isConnected = false;
-let fallbackStore = null;
+
+const getStorageMode = () => {
+  if (!isConnected) return 'disconnected';
+  return global.__DEVOPSHUB_USE_EMBEDDED_STORE__ ? 'embedded' : 'mongodb';
+};
 
 const connectDB = async () => {
   try {
@@ -14,6 +18,7 @@ const connectDB = async () => {
       serverSelectionTimeoutMS: 2000,
       connectTimeoutMS: 2000
     });
+    global.__DEVOPSHUB_USE_EMBEDDED_STORE__ = false;
     isConnected = true;
     console.log(`[DevOpsHub DB] MongoDB Connected: ${conn.connection.host}:${conn.connection.port}/${conn.connection.name}`);
     return conn;
@@ -35,7 +40,20 @@ const connectDB = async () => {
   }
 };
 
+const disconnectDB = async () => {
+  try {
+    if (mongoose.connection && mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
+  } finally {
+    isConnected = false;
+    global.__DEVOPSHUB_USE_EMBEDDED_STORE__ = false;
+  }
+};
+
 module.exports = {
   connectDB,
+  disconnectDB,
+  getStorageMode,
   isConnected: () => isConnected
 };

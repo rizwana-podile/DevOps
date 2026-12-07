@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { isConnected, getStorageMode } = require('../config/db');
 
 router.use('/auth', require('./authRoutes'));
 router.use('/users', require('./userRoutes'));
@@ -32,6 +33,8 @@ router.get('/health', (req, res) => {
   res.json({
     status: 'healthy',
     service: 'DevOpsHub Enterprise Core',
+    database: isConnected() ? 'connected' : 'disconnected',
+    storageMode: getStorageMode(),
     timestamp: new Date(),
     uptime: process.uptime()
   });
