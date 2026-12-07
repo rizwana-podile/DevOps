@@ -56,7 +56,15 @@ class DataStore {
         if (val && typeof val === 'object' && !Array.isArray(val)) {
           if (val.$ne !== undefined && item[key] === val.$ne) return false;
           if (val.$in && !val.$in.includes(item[key])) return false;
-          if (val.$regex && !new RegExp(val.$regex, val.$options || '').test(String(item[key] || ''))) return false;
+          if (val.$regex) {
+            try {
+              const rx = new RegExp(String(val.$regex), val.$options || '');
+              if (!rx.test(String(item[key] || ''))) return false;
+            } catch (_) {
+              const escaped = String(val.$regex).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              if (!new RegExp(escaped, val.$options || '').test(String(item[key] || ''))) return false;
+            }
+          }
         } else if (val !== undefined && item[key] !== val) {
           return false;
         }
