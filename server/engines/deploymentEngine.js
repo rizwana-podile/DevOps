@@ -1,10 +1,19 @@
 const Deployment = require('../models/Deployment');
 const Environment = require('../models/Environment');
 const Notification = require('../models/Notification');
-const AuditLog = require('../models/AuditLog');
+
+function createHttpError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
 
 class DeploymentEngine {
   static async trigger({ project, environment: envName, version, triggerBy = 'DevOps Admin', rollbackFrom = null }) {
+    if (!project || typeof project !== 'string' || !envName || typeof envName !== 'string' || !version || typeof version !== 'string') {
+      throw createHttpError('Valid project, environment, and version are required', 400);
+    }
+
     const env = await Environment.findOne({ name: envName });
     const requiresApproval = env ? env.requiresApproval : (envName === 'Production' || envName === 'Staging');
     const deploymentNumber = 'DEP-' + Math.floor(1000 + Math.random() * 9000);
@@ -55,22 +64,29 @@ class DeploymentEngine {
 
   static async approve(deploymentId, approverName, comment = '') {
     const deployment = await Deployment.findById(deploymentId);
-    if (!deployment) throw new Error('Deployment not found');
+    if (!deployment) throw createHttpError('Deployment not found', 404);
+    if (deployment.approvalStatus !== 'pending') {
+      throw createHttpError(`Deployment cannot be approved from approvalStatus '${deployment.approvalStatus}'`, 409);
+    }
 
-    await Deployment.findByIdAndUpdate(deploymentId, {
+    const updated = await Deployment.findByIdAndUpdate(deploymentId, {
       approvalStatus: 'approved',
       approvedBy: approverName,
       approvalComment: comment,
-      status: 'running'
+      status: 'running',
+      logs: [...(deployment.logs || []), '[' + new Date().toISOString() + '] Approved by ' + approverName + (comment ? ': ' + comment : '')]
     });
 
     this.executeRollout(deploymentId, deployment.environment, deployment.version);
-    return await Deployment.findById(deploymentId);
+    return updated || await Deployment.findById(deploymentId);
   }
 
   static async reject(deploymentId, approverName, comment = '') {
     const deployment = await Deployment.findById(deploymentId);
-    if (!deployment) throw new Error('Deployment not found');
+    if (!deployment) throw createHttpError('Deployment not found', 404);
+    if (deployment.approvalStatus !== 'pending') {
+      throw createHttpError(`Deployment cannot be rejected from approvalStatus '${deployment.approvalStatus}'`, 409);
+    }
 
     return await Deployment.findByIdAndUpdate(deploymentId, {
       approvalStatus: 'rejected',
@@ -84,23 +100,21 @@ class DeploymentEngine {
 
   static async rollback(deploymentId, requestedBy) {
     const currentDep = await Deployment.findById(deploymentId);
-    if (!currentDep) throw new Error('Deployment not found');
+    if (!currentDep) throw createHttpError('Deployment not found', 404);
 
-    const rollbackVersion = currentDep.version.includes('-') 
-      ? currentDep.version.split('-')[0] 
-      : 'v1.0.0';
+    const baseVersion = String(currentDep.version || 'v1.0.0').replace(/-rollback$/, '');
 
     return await this.trigger({
       project: currentDep.project,
       environment: currentDep.environment,
-      version: rollbackVersion + '-rollback',
+      version: baseVersion + '-rollback',
       triggerBy: requestedBy,
       rollbackFrom: currentDep.deploymentNumber
     });
   }
 
   static async executeRollout(deploymentId, envName, version) {
-    setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
         const dep = await Deployment.findById(deploymentId);
         if (!dep) return;
@@ -138,6 +152,7 @@ class DeploymentEngine {
         console.error('Rollout execution error:', e);
       }
     }, 1200);
+    if (typeof timer.unref === 'function') timer.unref();
   }
 }
 
