@@ -24,7 +24,11 @@ exports.getById = async (req, res, next) => {
 
 exports.create = async (req, res, next) => {
   try {
-    const pipeline = await Pipeline.create(req.body);
+    const { name } = req.body;
+    if (!name || typeof name !== 'string' || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Pipeline name is required' });
+    }
+    const pipeline = await Pipeline.create({ ...req.body, name: name.trim() });
     await logAudit(req, 'CREATE_PIPELINE', 'Pipeline', pipeline._id, 'SUCCESS', { name: pipeline.name });
     res.status(201).json({ success: true, data: pipeline });
   } catch (err) {
@@ -61,7 +65,7 @@ exports.duplicate = async (req, res, next) => {
 
     const copy = { ...source };
     delete copy._id;
-    copy.name = source.name + ' (Copy)';
+    copy.name = (source.name || 'Pipeline') + ' (Copy)';
     copy.totalRuns = 0;
     copy.lastRunAt = null;
     copy.lastStatus = 'pending';
