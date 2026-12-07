@@ -5,7 +5,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
 const config = require('./config/config');
-const { connectDB } = require('./config/db');
+const { connectDB, disconnectDB } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
@@ -49,6 +49,18 @@ const startServer = async () => {
     console.log(`[DevOpsHub Core] Environment: ${config.NODE_ENV}`);
     console.log('================================================================');
   });
+
+  const shutdown = async (signal) => {
+    console.log(`[DevOpsHub Core] ${signal} received, closing server...`);
+    server.close(async () => {
+      if (typeof disconnectDB === 'function') {
+        await disconnectDB();
+      }
+      process.exit(0);
+    });
+  };
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
 
   return server;
 };
