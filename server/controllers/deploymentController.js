@@ -24,8 +24,16 @@ exports.getById = async (req, res, next) => {
 exports.trigger = async (req, res, next) => {
   try {
     const { project, environment, version } = req.body;
+    if (!project || typeof project !== 'string' || !project.trim() || !environment || typeof environment !== 'string' || !environment.trim() || !version || typeof version !== 'string' || !version.trim()) {
+      return res.status(400).json({ success: false, message: 'project, environment, and version are required' });
+    }
     const author = req.user ? req.user.username : 'DevOps Admin';
-    const dep = await DeploymentEngine.trigger({ project, environment, version, triggerBy: author });
+    const dep = await DeploymentEngine.trigger({
+      project: project.trim(),
+      environment: environment.trim(),
+      version: version.trim(),
+      triggerBy: author
+    });
     await logAudit(req, 'TRIGGER_DEPLOYMENT', 'Deployment', dep._id, 'SUCCESS', { project, environment, version });
     res.status(201).json({ success: true, data: dep });
   } catch (err) {
