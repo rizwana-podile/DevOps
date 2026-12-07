@@ -31,28 +31,74 @@ function createModel(modelName, schemaDef, indexes = []) {
       const docs = store.find(modelName, filter);
       const query = {
         _docs: docs,
+        _sortObj: null,
+        _skipCount: 0,
+        _limitCount: 0,
+        _selectFields: null,
         sort(sortObj) {
-          const keys = Object.keys(sortObj || {});
-          if (keys.length > 0) {
-            const k = keys[0];
-            const dir = sortObj[k] === -1 ? -1 : 1;
-            this._docs.sort((a, b) => (a[k] > b[k] ? dir : a[k] < b[k] ? -dir : 0));
-          }
+          this._sortObj = sortObj || null;
           return this;
         },
         limit(num) {
-          if (num > 0) this._docs = this._docs.slice(0, num);
+          const parsed = Number(num);
+          if (Number.isFinite(parsed) && parsed > 0) this._limitCount = Math.floor(parsed);
           return this;
         },
         skip(num) {
-          if (num > 0) this._docs = this._docs.slice(num);
+          const parsed = Number(num);
+          if (Number.isFinite(parsed) && parsed > 0) this._skipCount = Math.floor(parsed);
           return this;
         },
         populate() { return this; },
-        select() { return this; },
+        select(fields) {
+          this._selectFields = fields || null;
+          return this;
+        },
         lean() { return this; },
+        _execute() {
+          let result = [...this._docs];
+          if (this._sortObj && Object.keys(this._sortObj).length > 0) {
+            const entries = Object.entries(this._sortObj);
+            result.sort((a, b) => {
+              for (const [k, dirRaw] of entries) {
+                const dir = dirRaw === -1 || dirRaw === 'desc' ? -1 : 1;
+                const av = a[k];
+                const bv = b[k];
+                if (av === bv) continue;
+                if (av === undefined || av === null) return 1;
+                if (bv === undefined || bv === null) return -1;
+                return av > bv ? dir : -dir;
+              }
+              return 0;
+            });
+          }
+          if (this._skipCount > 0) {
+            result = result.slice(this._skipCount);
+          }
+          if (this._limitCount > 0) {
+            result = result.slice(0, this._limitCount);
+          }
+          if (typeof this._selectFields === 'string' && this._selectFields.trim()) {
+            const tokens = this._selectFields.trim().split(/\s+/);
+            const exclusions = tokens.filter((t) => t.startsWith('-')).map((t) => t.slice(1));
+            const inclusions = tokens.filter((t) => !t.startsWith('-'));
+            result = result.map((doc) => {
+              if (inclusions.length > 0) {
+                const projected = { _id: doc._id };
+                inclusions.forEach((f) => {
+                  if (Object.prototype.hasOwnProperty.call(doc, f)) projected[f] = doc[f];
+                });
+                return projected;
+              }
+              const copy = { ...doc };
+              exclusions.forEach((f) => delete copy[f]);
+              return copy;
+            });
+          }
+          return result;
+        },
         then(resolve, reject) {
-          return Promise.resolve(this._docs).then(resolve, reject);
+          return Promise.resolve(this._execute()).then(resolve, reject);
         }
       };
       return query;

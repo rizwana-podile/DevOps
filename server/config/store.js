@@ -49,28 +49,43 @@ class DataStore {
     return JSON.parse(JSON.stringify(newDoc));
   }
 
+  matchesFilter(item, filter = {}) {
+    for (const [key, val] of Object.entries(filter)) {
+      if (key === '$or' && Array.isArray(val)) {
+        if (!val.some((subFilter) => this.matchesFilter(item, subFilter))) return false;
+        continue;
+      }
+      if (key === '$and' && Array.isArray(val)) {
+        if (!val.every((subFilter) => this.matchesFilter(item, subFilter))) return false;
+        continue;
+      }
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        if (val.$ne !== undefined && item[key] === val.$ne) return false;
+        if (Array.isArray(val.$in) && !val.$in.includes(item[key])) return false;
+        if (Array.isArray(val.$nin) && val.$nin.includes(item[key])) return false;
+        if (val.$gt !== undefined && !(item[key] > val.$gt)) return false;
+        if (val.$gte !== undefined && !(item[key] >= val.$gte)) return false;
+        if (val.$lt !== undefined && !(item[key] < val.$lt)) return false;
+        if (val.$lte !== undefined && !(item[key] <= val.$lte)) return false;
+        if (val.$regex) {
+          try {
+            const rx = new RegExp(String(val.$regex), val.$options || '');
+            if (!rx.test(String(item[key] || ''))) return false;
+          } catch (_) {
+            const escaped = String(val.$regex).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            if (!new RegExp(escaped, val.$options || '').test(String(item[key] || ''))) return false;
+          }
+        }
+      } else if (val !== undefined && item[key] !== val) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   find(name, filter = {}) {
     const col = this.getCollection(name);
-    let results = col.filter(item => {
-      for (const [key, val] of Object.entries(filter)) {
-        if (val && typeof val === 'object' && !Array.isArray(val)) {
-          if (val.$ne !== undefined && item[key] === val.$ne) return false;
-          if (val.$in && !val.$in.includes(item[key])) return false;
-          if (val.$regex) {
-            try {
-              const rx = new RegExp(String(val.$regex), val.$options || '');
-              if (!rx.test(String(item[key] || ''))) return false;
-            } catch (_) {
-              const escaped = String(val.$regex).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-              if (!new RegExp(escaped, val.$options || '').test(String(item[key] || ''))) return false;
-            }
-          }
-        } else if (val !== undefined && item[key] !== val) {
-          return false;
-        }
-      }
-      return true;
-    });
+    const results = col.filter((item) => this.matchesFilter(item, filter));
     return JSON.parse(JSON.stringify(results));
   }
 
