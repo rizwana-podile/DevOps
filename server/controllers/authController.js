@@ -52,9 +52,13 @@ exports.login = async (req, res, next) => {
 
 exports.register = async (req, res, next) => {
   try {
-    const { username, email, password, role = 'VIEWER', department = 'Engineering' } = req.body;
-    if (!username || !email || !password) {
-      return res.status(400).json({ success: false, message: 'All fields are required' });
+    const { username, email, password, department = 'Engineering' } = req.body;
+    const role = 'VIEWER';
+    if (!username || typeof username !== 'string' || !email || typeof email !== 'string' || !password || typeof password !== 'string') {
+      return res.status(400).json({ success: false, message: 'Valid username, email, and password are required' });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters' });
     }
 
     const existing = await User.findOne({ $or: [{ email: email.toLowerCase() }, { username }] });
