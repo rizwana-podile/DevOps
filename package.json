@@ -5,9 +5,8 @@
   "scripts": {
     "start": "node server/index.js",
     "server": "npm --prefix server start",
-    "client": "npm --prefix client run dev",
     "seed": "npm --prefix server run seed",
     "test": "npm --prefix server test",
-    "build": "npm --prefix client run build"
+    "test:unit": "node --test server/tests/unit/*.test.js"
   }
 }
