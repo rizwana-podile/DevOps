@@ -2,13 +2,19 @@ const Pipeline = require('../models/Pipeline');
 const PipelineRun = require('../models/PipelineRun');
 const Build = require('../models/Build');
 const Notification = require('../models/Notification');
-const { v4: uuidv4 } = require('uuid');
+
+function createHttpError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
 
 class PipelineEngine {
   static async run(pipelineId, trigger = 'manual', branchOverride = null, author = 'DevOps Admin') {
     const pipeline = await Pipeline.findById(pipelineId);
-    if (!pipeline) throw new Error('Pipeline not found');
+    if (!pipeline) throw createHttpError('Pipeline not found', 404);
 
+    const pipelineName = pipeline.name || 'pipeline';
     const branch = branchOverride || pipeline.branch || 'main';
     const runNumber = (pipeline.totalRuns || 0) + 1;
     const commitHash = Math.random().toString(16).substring(2, 10);
@@ -54,7 +60,7 @@ class PipelineEngine {
         'Compliance status: PASSED'
       ]},
       { id: 'package', name: 'Package', duration: 6, logs: [
-        'docker build -t devopshub/' + (pipeline.name.toLowerCase().replace(/\s+/g, '-')) + ':v' + runNumber + ' .',
+        'docker build -t devopshub/' + (pipelineName.toLowerCase().replace(/\s+/g, '-')) + ':v' + runNumber + ' .',
         'Exporting container image layers: 7/7 complete',
         'Pushing image to enterprise registry: registry.devopshub.io',
         'Image digest: sha256:' + Math.random().toString(16).substring(2, 14)
@@ -145,7 +151,15 @@ class PipelineEngine {
         });
 
         // Stage execution time simulation
-        await new Promise(r => setTimeout(r, 600));
+        await new Promise((r) => {
+          const timer = setTimeout(r, 600);
+          if (typeof timer.unref === 'function') timer.unref();
+        });
+
+        const postWaitRun = await PipelineRun.findById(pipelineRun._id);
+        if (!postWaitRun || postWaitRun.status === 'cancelled') {
+          return;
+        }
 
         totalDuration += tpl.duration;
         runStages[i].status = 'success';
@@ -157,6 +171,11 @@ class PipelineEngine {
           stages: runStages,
           durationSeconds: totalDuration
         });
+      }
+
+      const finalCheck = await PipelineRun.findById(pipelineRun._id);
+      if (!finalCheck || finalCheck.status === 'cancelled') {
+        return;
       }
 
       // Mark complete
@@ -182,7 +201,7 @@ class PipelineEngine {
 
       await Notification.create({
         title: 'Pipeline Run #' + runNumber + ' Succeeded',
-        message: 'Pipeline ' + pipeline.name + ' completed successfully on branch ' + branch,
+        message: 'Pipeline ' + pipelineName + ' completed successfully on branch ' + branch,
         type: 'pipeline',
         link: '/pipelines'
       });
@@ -193,7 +212,10 @@ class PipelineEngine {
 
   static async cancel(runId) {
     const run = await PipelineRun.findById(runId);
-    if (!run) throw new Error('Pipeline run not found');
+    if (!run) throw createHttpError('Pipeline run not found', 404);
+    if (run.status === 'success' || run.status === 'failed' || run.status === 'cancelled') {
+      throw createHttpError(`Cannot cancel pipeline run with status '${run.status}'`, 409);
+    }
 
     const updatedStages = (run.stages || []).map(s => {
       if (s.status === 'running' || s.status === 'pending') {
