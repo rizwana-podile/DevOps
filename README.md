@@ -52,3 +52,16 @@ Frontend will be available at **`http://localhost:3000`** and API at **`http://l
 cd server
 npm test
 ```
+
+---
+
+## Environment & Testing
+
+Copy `server/.env.example` to `server/.env` and set a strong `JWT_SECRET`.
+
+```bash
+cd server
+npm install
+npm run seed
+node --test tests/unit/*.test.js
+```
