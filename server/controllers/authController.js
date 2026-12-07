@@ -13,13 +13,14 @@ const signToken = (user) => {
 exports.login = async (req, res, next) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
+    if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
-      await logAudit(null, 'LOGIN_FAILED', 'User', '', 'FAILED', { email, reason: 'User not found' });
+      await logAudit(null, 'LOGIN_FAILED', 'User', '', 'FAILED', { email: normalizedEmail, reason: 'User not found' });
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
@@ -106,13 +107,19 @@ exports.getMe = async (req, res, next) => {
 exports.updateProfile = async (req, res, next) => {
   try {
     const { username, phone, department, bio, preferences } = req.body;
+    if (username !== undefined && (typeof username !== 'string' || !username.trim())) {
+      return res.status(400).json({ success: false, message: 'Username must be a non-empty string' });
+    }
     const updated = await User.findByIdAndUpdate(req.user._id, {
-      username: username || req.user.username,
+      username: username !== undefined ? username.trim() : req.user.username,
       phone: phone !== undefined ? phone : req.user.phone,
       department: department || req.user.department,
       bio: bio !== undefined ? bio : req.user.bio,
       preferences: preferences || req.user.preferences
     });
+    if (!updated) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
 
     await logAudit(req, 'UPDATE_PROFILE', 'User', req.user._id, 'SUCCESS');
     const safeUser = { ...updated };
@@ -126,11 +133,17 @@ exports.updateProfile = async (req, res, next) => {
 exports.changePassword = async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword) {
+    if (!currentPassword || typeof currentPassword !== 'string' || !newPassword || typeof newPassword !== 'string') {
       return res.status(400).json({ success: false, message: 'Current and new password required' });
+    }
+    if (newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters' });
     }
 
     const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
     const isMatch = await bcrypt.compare(currentPassword, user.password);
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Incorrect current password' });
@@ -149,12 +162,17 @@ exports.changePassword = async (req, res, next) => {
 exports.forgotPassword = async (req, res, next) => {
   try {
     const { email } = req.body;
-    const user = await User.findOne({ email: email ? email.toLowerCase() : '' });
+    if (!email || typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({ success: false, message: 'Valid email is required' });
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
-    await logAudit(null, 'FORGOT_PASSWORD_REQUEST', 'User', user._id, 'SUCCESS', { email });
-    res.json({ success: true, message: 'Password reset link sent to ' + email });
+    jwt.sign({ id: user._id, purpose: 'password_reset' }, config.JWT_SECRET, { expiresIn: '15m' });
+    await logAudit(null, 'FORGOT_PASSWORD_REQUEST', 'User', user._id, 'SUCCESS', { email: normalizedEmail });
+    res.json({ success: true, message: 'Password reset link sent to ' + normalizedEmail });
   } catch (err) {
     next(err);
   }
@@ -163,9 +181,31 @@ exports.forgotPassword = async (req, res, next) => {
 exports.resetPassword = async (req, res, next) => {
   try {
     const { token, newPassword } = req.body;
-    if (!newPassword) {
-      return res.status(400).json({ success: false, message: 'New password is required' });
+    if (!token || typeof token !== 'string' || !token.trim()) {
+      return res.status(400).json({ success: false, message: 'Valid reset token is required' });
     }
+    if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(token, config.JWT_SECRET);
+    } catch (_) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired reset token' });
+    }
+    if (!decoded || decoded.purpose !== 'password_reset' || !decoded.id) {
+      return res.status(401).json({ success: false, message: 'Invalid password reset token' });
+    }
+
+    const user = await User.findById(decoded.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await User.findByIdAndUpdate(user._id, { password: hashedPassword });
+    await logAudit({ user }, 'RESET_PASSWORD', 'User', user._id, 'SUCCESS');
     res.json({ success: true, message: 'Password has been reset successfully. Please log in.' });
   } catch (err) {
     next(err);
