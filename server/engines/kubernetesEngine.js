@@ -1,12 +1,25 @@
 const Workload = require('../models/Workload');
-const Cluster = require('../models/Cluster');
+
+function createHttpError(message, statusCode) {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  return err;
+}
 
 class KubernetesEngine {
   static async scale(workloadId, newReplicas) {
     const workload = await Workload.findById(workloadId);
-    if (!workload) throw new Error('Workload not found');
+    if (!workload) throw createHttpError('Workload not found', 404);
 
-    const count = Math.max(0, parseInt(newReplicas, 10) || 1);
+    if (newReplicas === undefined || newReplicas === null || newReplicas === '') {
+      throw createHttpError('replicas must be a non-negative integer', 400);
+    }
+    const parsed = Number(newReplicas);
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      throw createHttpError('replicas must be a non-negative integer', 400);
+    }
+
+    const count = parsed;
     const updatedEvents = [
       ...(workload.events || []),
       {
@@ -27,7 +40,7 @@ class KubernetesEngine {
 
   static async restart(workloadId) {
     const workload = await Workload.findById(workloadId);
-    if (!workload) throw new Error('Workload not found');
+    if (!workload) throw createHttpError('Workload not found', 404);
 
     const updatedEvents = [
       ...(workload.events || []),
@@ -44,11 +57,16 @@ class KubernetesEngine {
       events: updatedEvents
     });
 
-    setTimeout(async () => {
-      await Workload.findByIdAndUpdate(workloadId, {
-        status: 'RUNNING'
-      });
+    const timer = setTimeout(async () => {
+      try {
+        await Workload.findByIdAndUpdate(workloadId, {
+          status: 'RUNNING'
+        });
+      } catch (err) {
+        console.error('Workload restart completion failed:', err.message);
+      }
     }, 1500);
+    if (typeof timer.unref === 'function') timer.unref();
 
     return await Workload.findById(workloadId);
   }

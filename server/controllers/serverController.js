@@ -46,6 +46,7 @@ exports.remove = async (req, res, next) => {
 exports.start = async (req, res, next) => {
   try {
     const server = await InfraEngine.startServer(req.params.id);
+    if (!server) return res.status(404).json({ success: false, message: 'Server not found' });
     await logAudit(req, 'START_SERVER', 'Server', req.params.id, 'SUCCESS');
     res.json({ success: true, message: 'Server started', data: server });
   } catch (err) {
@@ -56,6 +57,7 @@ exports.start = async (req, res, next) => {
 exports.stop = async (req, res, next) => {
   try {
     const server = await InfraEngine.stopServer(req.params.id);
+    if (!server) return res.status(404).json({ success: false, message: 'Server not found' });
     await logAudit(req, 'STOP_SERVER', 'Server', req.params.id, 'SUCCESS');
     res.json({ success: true, message: 'Server stopped', data: server });
   } catch (err) {
@@ -66,6 +68,7 @@ exports.stop = async (req, res, next) => {
 exports.restart = async (req, res, next) => {
   try {
     const server = await InfraEngine.restartServer(req.params.id);
+    if (!server) return res.status(404).json({ success: false, message: 'Server not found' });
     await logAudit(req, 'RESTART_SERVER', 'Server', req.params.id, 'SUCCESS');
     res.json({ success: true, message: 'Server reboot initiated', data: server });
   } catch (err) {
