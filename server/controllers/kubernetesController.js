@@ -24,7 +24,8 @@ exports.createCluster = async (req, res, next) => {
 
 exports.removeCluster = async (req, res, next) => {
   try {
-    await Cluster.findByIdAndDelete(req.params.id);
+    const cluster = await Cluster.findByIdAndDelete(req.params.id);
+    if (!cluster) return res.status(404).json({ success: false, message: 'Cluster not found' });
     await logAudit(req, 'DELETE_CLUSTER', 'Cluster', req.params.id, 'SUCCESS');
     res.json({ success: true, message: 'Cluster deleted' });
   } catch (err) {
@@ -74,7 +75,8 @@ exports.restartWorkload = async (req, res, next) => {
 
 exports.removeWorkload = async (req, res, next) => {
   try {
-    await Workload.findByIdAndDelete(req.params.id);
+    const workload = await Workload.findByIdAndDelete(req.params.id);
+    if (!workload) return res.status(404).json({ success: false, message: 'Workload not found' });
     await logAudit(req, 'DELETE_WORKLOAD', 'Workload', req.params.id, 'SUCCESS');
     res.json({ success: true, message: 'Workload deleted' });
   } catch (err) {

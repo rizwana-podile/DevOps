@@ -18,15 +18,21 @@ class InfraEngine {
   }
 
   static async restartServer(id) {
-    await Server.findByIdAndUpdate(id, { status: 'MAINTENANCE' });
-    setTimeout(async () => {
-      await Server.findByIdAndUpdate(id, {
-        status: 'ONLINE',
-        lastHeartbeat: new Date(),
-        uptimeHours: 1
-      });
+    const updated = await Server.findByIdAndUpdate(id, { status: 'MAINTENANCE' });
+    if (!updated) return null;
+    const timer = setTimeout(async () => {
+      try {
+        await Server.findByIdAndUpdate(id, {
+          status: 'ONLINE',
+          lastHeartbeat: new Date(),
+          uptimeHours: 1
+        });
+      } catch (err) {
+        console.error('Server restart completion failed:', err.message);
+      }
     }, 1500);
-    return await Server.findById(id);
+    if (typeof timer.unref === 'function') timer.unref();
+    return updated;
   }
 
   static async startContainer(id) {
@@ -45,16 +51,22 @@ class InfraEngine {
   }
 
   static async restartContainer(id) {
-    await Container.findByIdAndUpdate(id, { status: 'RESTARTING' });
-    setTimeout(async () => {
-      await Container.findByIdAndUpdate(id, {
-        status: 'RUNNING',
-        startedAt: new Date(),
-        cpuPercent: 4.8,
-        memoryUsageMB: 256
-      });
+    const updated = await Container.findByIdAndUpdate(id, { status: 'RESTARTING' });
+    if (!updated) return null;
+    const timer = setTimeout(async () => {
+      try {
+        await Container.findByIdAndUpdate(id, {
+          status: 'RUNNING',
+          startedAt: new Date(),
+          cpuPercent: 4.8,
+          memoryUsageMB: 256
+        });
+      } catch (err) {
+        console.error('Container restart completion failed:', err.message);
+      }
     }, 1200);
-    return await Container.findById(id);
+    if (typeof timer.unref === 'function') timer.unref();
+    return updated;
   }
 }
 
