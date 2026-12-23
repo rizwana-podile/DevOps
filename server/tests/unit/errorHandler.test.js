@@ -26,4 +26,19 @@ describe('DevOpsHub errorHandler', () => {
     assert.equal(res.statusCode, 500);
     assert.equal(res.body.message, 'Internal Server Error');
   });
+
+  it('maps CastError, ValidationError, and duplicate key 11000 errors', () => {
+    assert.equal(invoke({ name: 'CastError' }).statusCode, 400);
+    const valRes = invoke({ name: 'ValidationError', errors: { name: { message: 'name is required' } } });
+    assert.equal(valRes.statusCode, 400);
+    assert.match(valRes.body.message, /name is required/);
+    const dupRes = invoke({ code: 11000, keyValue: { email: 'a@b.com' } });
+    assert.equal(dupRes.statusCode, 409);
+    assert.match(dupRes.body.message, /email/);
+  });
+
+  it('clamps out-of-range status codes and tolerates null errors', () => {
+    assert.equal(invoke({ statusCode: 200, message: 'bad code' }).statusCode, 500);
+    assert.equal(invoke(null).statusCode, 500);
+  });
 });
