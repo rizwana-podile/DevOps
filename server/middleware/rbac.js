@@ -23,22 +23,62 @@ const ROLE_PERMISSIONS = {
   ]
 };
 
+const normalizeRole = (role) => (typeof role === 'string' ? role.trim().toUpperCase() : '');
+
+const hasPermission = (role, permission) => {
+  const normalizedRole = normalizeRole(role);
+  if (!normalizedRole || !Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, normalizedRole)) {
+    return false;
+  }
+  if (typeof permission !== 'string' || !permission.trim()) {
+    return false;
+  }
+  const target = permission.trim().toLowerCase();
+  const [resource, action] = target.split(':');
+  const grants = ROLE_PERMISSIONS[normalizedRole];
+  return grants.some((grant) => {
+    const g = grant.toLowerCase();
+    if (g === '*' || g === target) return true;
+    const [gRes, gAct] = g.split(':');
+    if (gRes === '*' && gAct === action) return true;
+    if (gRes === resource && gAct === '*') return true;
+    return false;
+  });
+};
+
 const restrictTo = (...roles) => {
+  const allowed = roles.map(normalizeRole).filter(Boolean);
   return (req, res, next) => {
-    if (!req.user) {
+    if (!req || !req.user) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
-    if (req.user.role === 'SUPER ADMIN') {
+    const userRole = normalizeRole(req.user.role);
+    if (userRole === 'SUPER ADMIN') {
       return next();
     }
-    if (!roles.includes(req.user.role)) {
+    if (!allowed.includes(userRole)) {
       return res.status(403).json({
         success: false,
         message: `Permission denied. Role '${req.user.role}' cannot perform this action. Required: ${roles.join(', ')}`
       });
     }
-    next();
+    return next();
   };
 };
 
-module.exports = { restrictTo, ROLE_PERMISSIONS };
+const requirePermission = (permission) => {
+  return (req, res, next) => {
+    if (!req || !req.user) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (!hasPermission(req.user.role, permission)) {
+      return res.status(403).json({
+        success: false,
+        message: `Permission denied. Missing required permission '${permission}'.`
+      });
+    }
+    return next();
+  };
+};
+
+module.exports = { restrictTo, requirePermission, hasPermission, normalizeRole, ROLE_PERMISSIONS };
