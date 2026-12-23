@@ -1,25 +1,35 @@
-const Metric = require('../models/Metric');
-const Alert = require('../models/Alert');
-const AlertRule = require('../models/AlertRule');
+const crypto = require('crypto');
+
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+const formatUtcHHMM = (date) => {
+  const h = String(date.getUTCHours()).padStart(2, '0');
+  const m = String(date.getUTCMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+};
+
+const randomFraction = () => crypto.randomInt(0, 10000) / 10000;
 
 class MetricsSimulator {
-  static getLiveMetrics() {
-    const now = new Date();
+  static getLiveMetrics({ points = 13, stepMinutes = 5, now = new Date() } = {}) {
+    const safePoints = Number.isInteger(points) ? clamp(points, 1, 144) : 13;
+    const safeStep = Number.isFinite(stepMinutes) && stepMinutes > 0 ? clamp(stepMinutes, 1, 60) : 5;
+    const baseTime = now instanceof Date && !Number.isNaN(now.getTime()) ? now.getTime() : Date.now();
+
     const timeLabels = [];
     const cpuSeries = [];
     const memorySeries = [];
     const networkSeries = [];
     const requestSeries = [];
 
-    for (let i = 12; i >= 0; i--) {
-      const d = new Date(now.getTime() - i * 5 * 60000);
-      const timeStr = d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
-      timeLabels.push(timeStr);
+    for (let i = safePoints - 1; i >= 0; i--) {
+      const d = new Date(baseTime - i * safeStep * 60000);
+      timeLabels.push(formatUtcHHMM(d));
 
-      const baseCpu = 35 + Math.sin(i * 0.8) * 15 + Math.random() * 8;
-      const baseMem = 55 + Math.cos(i * 0.5) * 8 + Math.random() * 5;
-      const baseNet = 120 + Math.random() * 60;
-      const baseReq = 1400 + Math.floor(Math.random() * 400);
+      const baseCpu = clamp(35 + Math.sin(i * 0.8) * 15 + randomFraction() * 8, 0, 100);
+      const baseMem = clamp(55 + Math.cos(i * 0.5) * 8 + randomFraction() * 5, 0, 100);
+      const baseNet = Math.max(0, 120 + randomFraction() * 60);
+      const baseReq = 1400 + crypto.randomInt(0, 400);
 
       cpuSeries.push(Math.round(baseCpu * 10) / 10);
       memorySeries.push(Math.round(baseMem * 10) / 10);
