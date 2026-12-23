@@ -8,6 +8,18 @@ const config = require('./config/config');
 const { connectDB, disconnectDB } = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 
+const parseAllowedOrigins = (rawValue, nodeEnv = process.env.NODE_ENV) => {
+  const defaults = ['http://localhost:3000', 'http://localhost:5173'];
+  const parsed = (typeof rawValue === 'string' && rawValue.trim() ? rawValue : defaults.join(','))
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (nodeEnv === 'production') {
+    return parsed.filter((o) => o !== '*');
+  }
+  return parsed;
+};
+
 const app = express();
 
 // Security and utility middleware
@@ -15,18 +27,19 @@ app.use(helmet({
   crossOriginResourcePolicy: false,
   contentSecurityPolicy: false
 }));
-const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:5173')
-  .split(',').map((o) => o.trim()).filter(Boolean);
+const allowedOrigins = parseAllowedOrigins(process.env.CORS_ORIGINS, config.NODE_ENV);
 app.use(cors({
   origin: (origin, cb) => {
     if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) return cb(null, true);
-    return cb(new Error('Origin not allowed by CORS policy'));
+    const err = new Error('Origin not allowed by CORS policy');
+    err.statusCode = 403;
+    return cb(err);
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(morgan('dev'));
 
 // Master REST API Router
@@ -74,4 +87,4 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { app, startServer };
+module.exports = { app, startServer, parseAllowedOrigins };
